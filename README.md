@@ -46,10 +46,10 @@ Commands start at the beginning of the message and are case-insensitive. The bot
 | `launch live [agency]` | Up to three launches reported in flight, with available webcast links |
 | `launch status [agency]` | Latest launch whose scheduled time has passed, with its current status/outcome |
 | `launch help` | Launch command list |
-| `<counter>` / `<counter> Ben` | Increment the global / named counter |
-| `<counter> leaderboard` | Total, global count, and ranked names |
+| `<counter>` / `<counter> @person` | Increment the group / mentioned person's counter |
+| `<counter> leaderboard` | Total, group count, and ranked people |
 
-The counter keyword is `STUPID_COMMAND` near the top of [stupid.js](stupid.js); replace `<counter>` with that value. Names are case-insensitive. Total = global + all named counts.
+The counter keyword is `STUPID_COMMAND` near the top of [stupid.js](stupid.js); replace `<counter>` with that value. Select exactly one person from WhatsApp's mention menu; plain names and manually typed `@name` text do not count. Scores are attached to WhatsApp user IDs. Total = group + all individual counts. The shared counter is labelled Group across chats.
 
 TfL supports Tube, Elizabeth line, Overground, and DLR. Use full station names if a search is ambiguous. Line aliases include `hc`, `h&c`, and `picadilly`.
 
@@ -78,7 +78,7 @@ For coffee, put `PRET_PUBLIC_ID` and `PRET_QR_SIGNING_KEY` in private `.env.coff
 
 Set `BOT_ADMINS` to comma-separated international phone numbers with country codes, e.g. `447700900123,447700900456`. WhatsApp IDs ending in `@s.whatsapp.net` or `@lid` also work. Group-admin status alone does not grant bot access.
 
-- `clear <name>` removes a named counter and its contribution to the total.
+- `clear @person` removes that person's counter and its contribution to the total.
 - `ban @person` blocks every bot command for that person across chats.
 - `unban @person` restores access.
 
@@ -106,6 +106,17 @@ pm2 logs whatsapp-gif-bot --lines 100
 - **Logged out:** stop the bot, rename `auth/` to `auth-backup/`, restart, and pair again.
 - **NASA configuration:** run `npm start -- --nasa-check-config`; it does not connect or send anything.
 - **Editing counts manually:** stop the bot, back up and edit `stupid-counters.json`, then restart.
+
+Counter data uses the following format. When porting old scores manually, rename `global` to `group` and replace each person's `name` with their WhatsApp `id` (`@s.whatsapp.net` or `@lid`). Existing name-based files must be converted before restarting; the bot does not migrate scores.
+
+```json
+{
+  "group": 0,
+  "people": [
+    { "id": "447700900123@s.whatsapp.net", "count": 5 }
+  ]
+}
+```
 
 Keep `.env*`, `auth/`, and state JSON files private and preserve them when deploying. Normal replies auto-delete after one hour; NASA image posts and scheduled APOD posts remain. Bans, counters, coffee usage, and deletion schedules persist across restarts.
 

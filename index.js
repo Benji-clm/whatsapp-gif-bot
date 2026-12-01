@@ -1,6 +1,7 @@
 import dotenv from 'dotenv';
 import makeWASocket, {
   DisconnectReason,
+  fetchLatestBaileysVersion,
   makeCacheableSignalKeyStore,
   useMultiFileAuthState,
 } from 'baileys';
@@ -56,6 +57,9 @@ async function main() {
   await mkdir(tempDir, { recursive: true });
   const handleStupid = await createStupidCounter(join(projectDir, 'stupid-counters.json'));
   const access = await createAccessControl(join(projectDir, 'bot-bans.json'), process.env.BOT_ADMINS);
+  const { version, isLatest } = await fetchLatestBaileysVersion();
+  console.log(`WhatsApp protocol version: ${version.join('.')} (${isLatest ? 'fetched from upstream' : 'bundled fallback'}).`);
+  if (!isLatest) console.warn('Could not fetch the current WhatsApp protocol version; the bundled fallback may be rejected with code 405.');
   const { state, saveCreds } = await useMultiFileAuthState(join(projectDir, 'auth'));
   let socket;
   let connected = false;
@@ -158,6 +162,7 @@ async function main() {
     let sock;
     try {
       sock = makeWASocket({
+        version,
         auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, logger) },
         logger,
         markOnlineOnConnect: false,
@@ -208,6 +213,7 @@ async function main() {
         sock.ev.removeAllListeners('messages.upsert');
         const code = lastDisconnect?.error?.output?.statusCode;
         console.log(`WhatsApp connection closed (code ${code ?? 'unknown'}).`);
+        if (code === 405) console.error('WhatsApp rejected the connection. The protocol version may no longer be accepted; check the startup version log and Baileys compatibility.');
         const terminalCodes = [DisconnectReason.loggedOut, DisconnectReason.badSession,
           DisconnectReason.connectionReplaced, DisconnectReason.multideviceMismatch,
           DisconnectReason.forbidden];

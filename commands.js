@@ -44,14 +44,25 @@ export function createMessageHandler({ trackSentMessage, coffee, handleStupid, a
       await trackSentMessage(sent.key);
       return sent;
     };
-    const reply = text => sendBotMessage({ text });
+    const reply = (text, mentions = []) => sendBotMessage({ text, mentions });
+    const counterCommand = async () => {
+      if (command.action === 'clear' || (!command.leaderboard && command.target)) {
+        const mentions = [...new Set(content?.extendedTextMessage?.contextInfo?.mentionedJid ?? [])];
+        if (mentions.length !== 1 || !normalizeUserId(mentions[0])) {
+          await reply(`Usage: ${command.action === 'clear' ? 'clear' : text.split(/\s/, 1)[0]} @person (select one person from the WhatsApp mention menu).`);
+          return;
+        }
+        command.targetIds = await userIds(sock, mentions);
+      }
+      await handleStupid(command, reply);
+    };
     if (command.name === 'admin') {
       if (!access.isAdmin(senderIds)) {
         await reply('This command is for bot admins only.');
         return;
       }
       if (command.action === 'clear') {
-        await handleStupid(command, reply);
+        await counterCommand();
         return;
       }
       const mentions = [...new Set(content?.extendedTextMessage?.contextInfo?.mentionedJid ?? [])];
@@ -65,7 +76,7 @@ export function createMessageHandler({ trackSentMessage, coffee, handleStupid, a
       return;
     }
     if (command.name === 'stupid-counter') {
-      await handleStupid(command, reply);
+      await counterCommand();
       return;
     }
     if (command.name === 'nasa') {
