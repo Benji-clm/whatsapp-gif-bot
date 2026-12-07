@@ -105,6 +105,7 @@ pm2 logs whatsapp-gif-bot --lines 100
 - **Missing key:** check `.env` is beside `index.js`, then restart.
 - **Logged out:** stop the bot, rename `auth/` to `auth-backup/`, restart, and pair again.
 - **NASA configuration:** run `npm start -- --nasa-check-config`; it does not connect or send anything.
+- **NASA API failures:** run `npm start -- --nasa-check-api` to fetch today's APOD and media without connecting to WhatsApp or sending messages. Logs identify each source, HTTP status, elapsed time, and media fallback without printing the API key. API errors, timeouts, and incomplete results fall back to NASA Science's same-date APOD feed.
 - **Editing counts manually:** stop the bot, back up and edit `stupid-counters.json`, then restart.
 
 Counter data uses the following format. When porting old scores manually, rename `global` to `group` and replace each person's `name` with their WhatsApp `id` (`@s.whatsapp.net` or `@lid`). Existing name-based files must be converted before restarting; the bot does not migrate scores.

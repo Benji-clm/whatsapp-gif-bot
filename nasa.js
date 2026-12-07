@@ -44,23 +44,41 @@ function isGenericNasaImage(apod) {
       /(?:nasa[-_]logo|\/wp-content\/themes\/)/i.test(url));
 }
 
-export async function nasaMessage(date, { apiKey, fetchImpl = fetch } = {}) {
+async function fetchApodJson(endpoint, stage, fetchImpl, onStage) {
+  const started = Date.now();
+  onStage(`${stage}: requesting ${endpoint.origin}${endpoint.pathname} (30-second timeout).`);
+  try {
+    const response = await fetchImpl(endpoint, { signal: AbortSignal.timeout(30_000) });
+    onStage(`${stage}: HTTP ${response.status} after ${Date.now() - started}ms.`);
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    const reason = error.name === 'TimeoutError' || error.name === 'AbortError'
+      ? '30-second timeout'
+      : error.cause?.code || (error.message?.startsWith('HTTP ') ? error.message : error.name);
+    throw new Error(`${stage} failed after ${Date.now() - started}ms: ${reason}.`);
+  }
+}
+
+export async function nasaMessage(date, { apiKey, fetchImpl = fetch, onStage = () => {} } = {}) {
   if (!apiKey?.trim()) throw new Error('Set NASA_API_KEY in .env to enable NASA posts.');
   const endpoint = new URL('https://api.nasa.gov/planetary/apod');
   endpoint.searchParams.set('api_key', apiKey);
   endpoint.searchParams.set('date', date);
-  const response = await fetchImpl(endpoint, { signal: AbortSignal.timeout(30_000) });
-  if (!response.ok) throw new Error(`NASA API returned HTTP ${response.status}.`);
-  let apod = await response.json();
-  // The legacy API sometimes scrapes the site's header logo instead of APOD.
-  // Recover the same date from NASA's canonical WordPress APOD feed.
-  if (isGenericNasaImage(apod)) {
-    const source = await fetchImpl(
-      `https://science.nasa.gov/wp-json/wp/v2/apod-basic/${date.replaceAll('-', '').slice(2)}`,
-      { signal: AbortSignal.timeout(30_000) },
-    );
-    if (!source.ok) throw new Error(`NASA APOD source returned HTTP ${source.status}.`);
-    apod = await source.json();
+  let apod;
+  try {
+    apod = await fetchApodJson(endpoint, 'NASA APOD API', fetchImpl, onStage);
+    if (isGenericNasaImage(apod) || apod.date !== date || !apod.title || !apod.explanation) {
+      throw new Error('NASA API returned an incomplete or incorrect APOD.');
+    }
+  } catch (error) {
+    console.warn(`${error.message} Trying the NASA Science APOD source.`);
+    const source = new URL(`https://science.nasa.gov/wp-json/wp/v2/apod-basic/${date.replaceAll('-', '').slice(2)}`);
+    try {
+      apod = await fetchApodJson(source, 'NASA Science APOD source', fetchImpl, onStage);
+    } catch (sourceError) {
+      throw new Error(`${error.message} Fallback also failed: ${sourceError.message}`);
+    }
     if (isGenericNasaImage(apod)) throw new Error('NASA returned a logo instead of the daily picture.');
   }
   if (apod.date !== date || !apod.title || !apod.explanation) {
@@ -78,7 +96,11 @@ export async function nasaMessage(date, { apiKey, fetchImpl = fetch } = {}) {
   // New responses use url for the article; older responses use it for the image.
   const imageUrl = httpUrl(apod.hdurl) || (!apod.permalink && httpUrl(apod.url));
   const fallbackText = !link && imageUrl ? `${caption}\n\n${imageUrl}` : caption;
-  return nasaImageOrText(imageUrl, fallbackText, fetchImpl);
+  const started = Date.now();
+  onStage(`NASA APOD media: downloading image from ${imageUrl ? new URL(imageUrl).hostname : 'missing URL'} (30-second timeout).`);
+  const content = await nasaImageOrText(imageUrl, fallbackText, fetchImpl);
+  onStage(`NASA APOD media: ${content.image ? 'image ready' : 'using text fallback'} after ${Date.now() - started}ms.`);
+  return content;
 }
 
 async function nasaImageOrText(imageUrl, caption, fetchImpl) {

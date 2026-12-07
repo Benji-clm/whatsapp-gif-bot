@@ -9,7 +9,7 @@ import pino from 'pino';
 import qrcode from 'qrcode-terminal';
 import { createAccessControl } from './admin.js';
 import { createStupidCounter } from './stupid.js';
-import { createNasaScheduler, nasaMessage, nextNasaPost, sendNasaMessage } from './nasa.js';
+import { createNasaScheduler, londonDate, nasaMessage, nextNasaPost, sendNasaMessage } from './nasa.js';
 import { createCoffeeService } from './coffee-service.js';
 import { createDeletionScheduler } from './message-deletion.js';
 import { createTflHandler } from './tfl.js';
@@ -48,6 +48,11 @@ async function main() {
   console.log(`NASA configuration: API key ${nasaApiKey ? 'present' : 'missing'}; group ID ${validGroup ? 'valid format' : 'missing or invalid'}.`);
   console.log(`Current UK time: ${formatUk(Date.now())}; next daily slot: ${formatUk(nextNasaPost())}.`);
   if (options.has('--nasa-check-config')) return;
+  if (options.has('--nasa-check-api')) {
+    const content = await nasaMessage(londonDate(Date.now()), { apiKey: nasaApiKey, onStage: console.log });
+    console.log(`NASA diagnostic succeeded: ${content.image ? 'image and caption' : 'text'} ready. No WhatsApp connection or send was attempted.`);
+    return;
+  }
   const groupDiagnostic = options.has('--nasa-check-group') || options.has('--nasa-test-group') || options.has('--nasa-test-trigger');
   if (groupDiagnostic && !validGroup) throw new Error('Set a valid NASA_GROUP_JID in .env before running group diagnostics.');
   if (options.has('--nasa-test-trigger') && !nasaApiKey) throw new Error('Set NASA_API_KEY in .env before testing the daily trigger.');
@@ -82,7 +87,7 @@ async function main() {
     console.log(`NASA timer fired for ${date} at ${formatUk(Date.now())}.`);
     if (!connected) throw new Error('WhatsApp is disconnected.');
     console.log('NASA stage: fetching today’s APOD and media...');
-    const content = await nasaMessage(date, { apiKey: nasaApiKey });
+    const content = await nasaMessage(date, { apiKey: nasaApiKey, onStage: console.log });
     if (!connected || stopping) throw new Error('WhatsApp is unavailable.');
     console.log('NASA stage: sending APOD to configured group...');
     // Scheduled NASA posts deliberately bypass automatic reply deletion.
@@ -103,7 +108,7 @@ async function main() {
   let stopping = false;
   let credentialWrites = Promise.resolve();
   let messageQueue = Promise.resolve();
-  const deletionScheduler = createDeletionScheduler(() => socket, scheduledDeletionsPath);
+  const deletionScheduler = createDeletionScheduler(() => connected && !stopping ? socket : undefined, scheduledDeletionsPath);
   await deletionScheduler.load();
   const trackSentMessage = key => deletionScheduler.track(key).catch(error => {
     console.error('Could not schedule deletion for a bot message:', error.message);
